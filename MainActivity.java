@@ -1,0 +1,10 @@
+package com.cryptosignal.spot;
+import android.app.*; import android.os.*; import android.webkit.*; import java.net.*; import java.io.*; import java.util.concurrent.*; import org.json.JSONObject;
+public class MainActivity extends Activity {
+ WebView w; ExecutorService pool=Executors.newFixedThreadPool(4);
+ public void onCreate(Bundle b){super.onCreate(b);w=new WebView(this);setContentView(w);w.getSettings().setJavaScriptEnabled(true);w.getSettings().setDomStorageEnabled(true);w.addJavascriptInterface(new Bridge(),"Native");w.loadUrl("file:///android_asset/index.html");}
+ class Bridge {
+ @JavascriptInterface public void get(String id,String url){pool.execute(()->{String result;try{URL u=new URL(url);if(!u.getProtocol().equals("https")||!(u.getHost().equals("api.binance.com")||u.getHost().equals("api.kucoin.com")))throw new Exception("Host blocked");HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(15000);try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);result=out.toString("UTF-8");}finally{c.disconnect();}}catch(Exception e){result="{\"error\":"+JSONObject.quote(e.toString())+"}";}final String r=result;runOnUiThread(()->w.evaluateJavascript("receive("+JSONObject.quote(id)+","+JSONObject.quote(r)+")",null));});}
+ @JavascriptInterface public void alert(String title,String msg){runOnUiThread(()->{NotificationManager nm=getSystemService(NotificationManager.class);if(Build.VERSION.SDK_INT>=26)nm.createNotificationChannel(new NotificationChannel("signals","Trading signals",NotificationManager.IMPORTANCE_DEFAULT));Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(MainActivity.this,"signals"):new Notification.Builder(MainActivity.this);nm.notify((title+msg).hashCode(),b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(msg).setAutoCancel(true).build());});}
+ }
+}
